@@ -186,6 +186,24 @@ body.kb nav,body.kb .fab,body.kb #banner,body.kb #timer{display:none!important}
 .chdet[open] summary::before{content:'▾ ';}
 .chrow{display:flex;gap:10px;font-size:12.5px;padding:7px 2px;border-top:1px solid var(--line)}
 .chrow>span:first-child{flex:none;width:110px}
+/* calendario del historial */
+.cal{padding:12px 10px 10px}
+.calhead{display:flex;align-items:center;justify-content:space-between;margin:-4px 0 6px}
+.calhead b{font-size:16px}
+.calhead .iconbtn{font-size:26px;line-height:1;padding:2px 12px;color:var(--text)}
+.calhead .iconbtn:disabled{opacity:.2}
+.calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.calwd span{font-size:11px;color:var(--mute);font-weight:600;padding:4px 0}
+.cday{position:relative;aspect-ratio:1;max-height:46px;width:100%;border:0;border-radius:50%;background:transparent;color:var(--text);font:500 14.5px inherit;font-family:inherit;font-variant-numeric:tabular-nums;padding:0;cursor:default}
+.cday:disabled{color:#c9ced8}
+.cday.on{background:var(--acc);color:#fff;font-weight:700;cursor:pointer}
+.cday.today:not(.on){box-shadow:inset 0 0 0 1.5px var(--acclt);color:var(--acclt);font-weight:700}
+.cday.today.on{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--acclt)}
+.cday.sel{box-shadow:0 0 0 2px var(--card),0 0 0 4px #fff}
+.cday i{position:absolute;top:-2px;right:-2px;font-style:normal;font-size:9.5px;font-weight:800;background:#fff;color:var(--acc);border-radius:999px;min-width:15px;height:15px;line-height:15px}
+.calsum{text-align:center;font-size:13px;color:var(--mute);margin-top:10px}
+.calsum b{color:var(--text)}
+.linkbtn{background:none;border:0;color:var(--acc);font:inherit;padding:0;cursor:pointer}
 /* celebraciones */
 #fx{position:fixed;inset:0;pointer-events:none;z-index:70;width:100%;height:100%}
 .cel{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(5,6,8,0);transition:background .4s;overflow:hidden}
@@ -342,6 +360,8 @@ const NAV=[['train','Entrenar'],['exercises','Ejercicios'],['history','Historial
 
 let view='train';
 let exFilter={q:'',tag:null,type:null};
+let histMode=(()=>{try{return localStorage.getItem('gymlog.hmode')||'list'}catch(e){return 'list'}})();
+let calYM={y:new Date().getFullYear(),m:new Date().getMonth()},calSel=null;
 let rSpecial=false; // filtro de rutinas en Entrenar: false = Todas (sin especiales), true = solo Especial
 
 /* ---------- RENDER ---------- */
@@ -401,11 +421,32 @@ function renderExList(){
 }
 
 function volume(h){return h.exercises.reduce((a,e)=>isTime(e)?a:a+e.sets.reduce((b,s)=>s.warm?b:b+(+s.w||0)*(+s.r||0),0),0)}
-function vHistory(){
-  if(!db.history.length)return achCard()+`<p class="empty">Aún no hay entrenamientos registrados.</p>`;
-  return achCard()+`<h2>Entrenos</h2>`+db.history.map(h=>`<div class="card tap rt" data-a="hOpen" data-id="${h.id}"><div class="row"><div class="grow"><b>${esc(h.name)}</b><div class="mute small">${fmtDate(h.start)}</div></div><button class="btn sm soft" data-a="repeat" data-id="${h.id}">↻ Repetir</button></div>
+function histCard(h){return `<div class="card tap rt" data-a="hOpen" data-id="${h.id}"><div class="row"><div class="grow"><b>${esc(h.name)}</b><div class="mute small">${fmtDate(h.start)}</div></div><button class="btn sm soft" data-a="repeat" data-id="${h.id}">↻ Repetir</button></div>
    <div class="stat"><span>⏱ <b>${fmtDur(h.end-h.start)}</b></span><span>Series <b>${h.exercises.reduce((a,e)=>a+e.sets.filter(x=>!x.warm).length,0)}</b></span><span>Volumen <b>${fmtW(volume(h))} kg</b></span></div>
-   <div class="small" style="margin-top:6px">${h.exercises.map(e=>`${e.sets.length}× ${esc(e.name)}`).join(' · ')}</div></div>`).join('');
+   <div class="small" style="margin-top:6px">${h.exercises.map(e=>`${e.sets.length}× ${esc(e.name)}`).join(' · ')}</div></div>`}
+function vHistory(){
+  const seg=`<div class="seg"><button data-a="hMode" data-m="list" class="${histMode==='list'?'on':''}">☰ Lista</button><button data-a="hMode" data-m="cal" class="${histMode==='cal'?'on':''}">📅 Calendario</button></div>`;
+  if(histMode==='cal')return achCard()+seg+vCalendar();
+  if(!db.history.length)return achCard()+seg+`<p class="empty">Aún no hay entrenamientos registrados.</p>`;
+  return achCard()+seg+`<h2>Entrenos</h2>`+db.history.map(histCard).join('');
+}
+const dayKey=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+function vCalendar(){
+  const now=new Date(),y=calYM.y,m=calYM.m,first=new Date(y,m,1),lead=(first.getDay()+6)%7,nd=new Date(y,m+1,0).getDate();
+  const byDay={};db.history.forEach(h=>{const k=dayKey(h.start);(byDay[k]=byDay[k]||[]).push(h)});
+  const isNow=y===now.getFullYear()&&m===now.getMonth(),future=new Date(y,m+1,1)>now;
+  let monthCount=0,cells='';
+  for(let i=0;i<lead;i++)cells+='<span></span>';
+  for(let d=1;d<=nd;d++){const k=y+'-'+(m+1)+'-'+d,list=byDay[k]||[],today=isNow&&d===now.getDate();if(list.length)monthCount++;
+    cells+=`<button class="cday${list.length?' on':''}${today?' today':''}${calSel===k?' sel':''}" data-a="calDay" data-k="${k}"${list.length?'':' disabled'} aria-label="${d}${list.length?', '+list.length+' entreno'+(list.length>1?'s':''):''}">${d}${list.length>1?`<i>${list.length}</i>`:''}</button>`}
+  const mn=first.toLocaleDateString('es-ES',{month:'long'}),mname=mn[0].toUpperCase()+mn.slice(1)+' '+y;
+  const sel=calSel&&byDay[calSel]?byDay[calSel]:null;
+  return `<div class="card cal">
+    <div class="calhead"><button class="iconbtn" data-a="calNav" data-d="-1" aria-label="Mes anterior">‹</button><b>${mname}</b><button class="iconbtn" data-a="calNav" data-d="1" aria-label="Mes siguiente"${future?' disabled':''}>›</button></div>
+    <div class="calgrid calwd">${['L','M','X','J','V','S','D'].map(x=>`<span>${x}</span>`).join('')}</div>
+    <div class="calgrid">${cells}</div>
+    <div class="calsum"><b>${monthCount}</b> día${monthCount===1?'':'s'} entrenado${monthCount===1?'':'s'} ${isNow?'este mes':'en '+first.toLocaleDateString('es-ES',{month:'long'})}${isNow?'':` · <button class="linkbtn" data-a="calToday">Ir a hoy</button>`}</div>
+  </div>`+(sel?`<h2>${new Date(sel[0].start).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})}</h2>`+sel.map(histCard).join(''):`<p class="mute small" style="text-align:center">Toca un día marcado para ver su entreno</p>`);
 }
 
 /* ---------- WORKOUT ---------- */
@@ -655,6 +696,10 @@ document.addEventListener('click',e=>{
     case 'pickNew':openExercise(null,nid=>pk.sel.add(nid));break;
     case 'pickDone':{if(!pk.sel.size){toast('Selecciona al menos uno');break}const ids=[...pk.sel],cb=pk.cb;closeSheet();cb&&cb(ids);break}
     case 'hOpen':openHistory(id);break;
+    case 'hMode':histMode=el.dataset.m;try{localStorage.setItem('gymlog.hmode',histMode)}catch(e){}render();break;
+    case 'calNav':{const d=new Date(calYM.y,calYM.m+(+el.dataset.d),1);calYM={y:d.getFullYear(),m:d.getMonth()};calSel=null;render();break}
+    case 'calToday':{const d=new Date();calYM={y:d.getFullYear(),m:d.getMonth()};calSel=null;render();break}
+    case 'calDay':calSel=calSel===el.dataset.k?null:el.dataset.k;render();break;
     case 'repeat':repeatWorkout(id);break;
     case 'hDel':ask('¿Eliminar este entrenamiento del historial?',{ok:'Eliminar',danger:true}).then(ok=>{if(ok){db.history=db.history.filter(h=>h.id!==id);save();closeSheet();render()}});break;
     case 'export':{const b=new Blob([JSON.stringify({...db,active:null},null,1)],{type:'application/json'}),u=URL.createObjectURL(b),l=document.createElement('a');l.href=u;l.download=`gymlog-${new Date().toISOString().slice(0,10)}.json`;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);db.lastBackup=Date.now();save();refreshSheet();toast('Copia descargada');break}
@@ -810,6 +855,31 @@ document.addEventListener('touchmove',e=>{
 function swEnd(){if(!sw)return;const s=sw;sw=null;if(!s.on)return;s.sh.style.transition='';s.ov.style.background='';
   const v=s.dy/Math.max(1,Date.now()-s.t0);s.sh.style.transform='';if(s.dy>110||(s.dy>40&&v>.5))closeSheet();}
 document.addEventListener('touchend',swEnd);document.addEventListener('touchcancel',swEnd);
+
+/* ---------- CAMBIAR DE PESTAÑA DESLIZANDO A LOS LADOS ---------- */
+let tsw=null;
+document.addEventListener('touchstart',e=>{
+  if(stack.length||view==='workout'||reo||e.touches.length>1||document.querySelector('.cel,.mys,.ask'))return;
+  if(e.target.closest('.chips,.seg,input,textarea,select,nav,.setmenu'))return; // zonas que ya se deslizan o se escriben
+  const t=e.touches[0];if(t.clientX<18||t.clientX>innerWidth-18)return; // los bordes son del gesto "atrás" del sistema
+  tsw={x0:t.clientX,y0:t.clientY,dx:0,on:false,t0:Date.now()};
+},{passive:true});
+document.addEventListener('touchmove',e=>{
+  if(!tsw)return;const t=e.touches[0],dx=t.clientX-tsw.x0,dy=t.clientY-tsw.y0,m=document.getElementById('main');
+  if(!tsw.on){if(Math.abs(dx)>14&&Math.abs(dx)>Math.abs(dy)*1.6){tsw.on=true;m.style.transition='none'}else if(Math.abs(dy)>12){tsw=null;return}else return}
+  e.preventDefault();const i=NAV.findIndex(n=>n[0]===view),edge=(dx<0&&i>=NAV.length-1)||(dx>0&&i<=0);
+  tsw.dx=dx;m.style.transform=`translateX(${dx*(edge?.2:.55)}px)`;m.style.opacity=String(1-Math.min(.35,Math.abs(dx)/900));
+},{passive:false});
+function tswEnd(){
+  if(!tsw)return;const s=tsw;tsw=null;if(!s.on)return;const m=document.getElementById('main'),i=NAV.findIndex(n=>n[0]===view);
+  const v=Math.abs(s.dx)/Math.max(1,Date.now()-s.t0),dir=s.dx<0?1:-1,j=i+dir;
+  if((Math.abs(s.dx)>70||(Math.abs(s.dx)>35&&v>.45))&&j>=0&&j<NAV.length){
+    view=NAV[j][0];window.scrollTo(0,0);render();
+    m.style.transition='none';m.style.transform=`translateX(${dir*48}px)`;m.style.opacity='.4';
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{m.style.transition='transform .22s ease,opacity .22s ease';m.style.transform='';m.style.opacity=''}));
+  }else{m.style.transition='transform .2s ease,opacity .2s ease';m.style.transform='';m.style.opacity=''}
+}
+document.addEventListener('touchend',tswEnd);document.addEventListener('touchcancel',tswEnd);
 
 /* ---------- TECLADO: tarjetas ajustadas a la zona visible y barra inferior oculta mientras escribes ---------- */
 (function(){const vv=window.visualViewport;function fit(){if(!vv)return;const r=document.documentElement.style;r.setProperty('--vvh',vv.height+'px');r.setProperty('--vvt',vv.offsetTop+'px')}
