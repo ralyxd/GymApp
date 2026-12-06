@@ -187,12 +187,14 @@ body.kb nav,body.kb .fab,body.kb #banner,body.kb #timer{display:none!important}
 .chrow{display:flex;gap:10px;font-size:12.5px;padding:7px 2px;border-top:1px solid var(--line)}
 .chrow>span:first-child{flex:none;width:110px}
 /* calendario del historial */
-.cal{padding:12px 10px 10px}
-.calhead{display:flex;align-items:center;justify-content:space-between;margin:-4px 0 6px}
-.calhead b{font-size:16px}
-.calhead .iconbtn{font-size:26px;line-height:1;padding:2px 12px;color:var(--text)}
-.calhead .iconbtn:disabled{opacity:.2}
 .calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.calsticky{position:sticky;top:var(--hh,57px);z-index:3;background:var(--bg);margin:0 -16px;padding:6px 16px 4px;border-bottom:1px solid var(--line)}
+.calmonth{padding:14px 0 6px}
+.calmt{display:flex;align-items:baseline;justify-content:space-between;padding:0 4px 8px}
+.calmt b{font-size:17px}
+.calmonth.now .calmt b{color:var(--acc)}
+.calmt span{font-size:12.5px;color:var(--mute)}
+.cday.fut{color:#4a505c}
 .calwd span{font-size:11px;color:var(--mute);font-weight:600;padding:4px 0}
 .cday{position:relative;aspect-ratio:1;max-height:46px;width:100%;border:0;border-radius:50%;background:transparent;color:var(--text);font:500 14.5px inherit;font-family:inherit;font-variant-numeric:tabular-nums;padding:0;cursor:default}
 .cday:disabled{color:#c9ced8}
@@ -201,9 +203,11 @@ body.kb nav,body.kb .fab,body.kb #banner,body.kb #timer{display:none!important}
 .cday.today.on{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--acclt)}
 .cday.sel{box-shadow:0 0 0 2px var(--card),0 0 0 4px #fff}
 .cday i{position:absolute;top:-2px;right:-2px;font-style:normal;font-size:9.5px;font-weight:800;background:#fff;color:var(--acc);border-radius:999px;min-width:15px;height:15px;line-height:15px}
-.calsum{text-align:center;font-size:13px;color:var(--mute);margin-top:10px}
-.calsum b{color:var(--text)}
 .linkbtn{background:none;border:0;color:var(--acc);font:inherit;padding:0;cursor:pointer}
+/* botón lista/calendario de la cabecera */
+.hdrbtn{display:flex;align-items:center;justify-content:center;width:40px;height:38px;background:var(--card2);border:1px solid var(--line);color:var(--text);border-radius:10px;cursor:pointer;padding:0;flex:none}
+.hdrbtn svg{width:20px;height:20px}
+.hdrbtn.on{background:var(--accsoft);border-color:#5a2f33;color:var(--acclt)}
 /* celebraciones */
 #fx{position:fixed;inset:0;pointer-events:none;z-index:70;width:100%;height:100%}
 .cel{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(5,6,8,0);transition:background .4s;overflow:hidden}
@@ -354,14 +358,15 @@ const IC={
   routines:ic('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'),
   exercises:ic('<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>'),
   history:ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
-  gear:ic('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>')
+  gear:ic('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'),
+  cal:ic('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><circle cx="8" cy="14.5" r="1" fill="currentColor"/><circle cx="12" cy="14.5" r="1" fill="currentColor"/><circle cx="16" cy="14.5" r="1" fill="currentColor"/>'),
+  list:ic('<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>')
 };
 const NAV=[['train','Entrenar'],['exercises','Ejercicios'],['history','Historial']]; // Entrenar y Rutinas van juntas
 
 let view='train';
 let exFilter={q:'',tag:null,type:null};
 let histMode=(()=>{try{return localStorage.getItem('gymlog.hmode')||'list'}catch(e){return 'list'}})();
-let calYM={y:new Date().getFullYear(),m:new Date().getMonth()},calSel=null;
 let rSpecial=false; // filtro de rutinas en Entrenar: false = Todas (sin especiales), true = solo Especial
 
 /* ---------- RENDER ---------- */
@@ -373,7 +378,7 @@ function render(){
   document.documentElement.style.setProperty('--hh',(document.getElementById('hdr').offsetHeight||57)+'px');
   document.getElementById('nav').innerHTML=NAV.map(([v,l])=>`<button data-a="nav" data-v="${v}" class="${view===v?'on':''}">${IC[v]}${l}</button>`).join('');
   const title=NAV.find(n=>n[0]===view)[1];
-  document.getElementById('hdr').innerHTML=`<h1>${title}</h1><button class="optbtn" data-a="settings">${IC.gear}<span>Opciones</span></button>`;
+  document.getElementById('hdr').innerHTML=`<h1>${title}</h1>${view==='history'?`<button class="hdrbtn${histMode==='cal'?' on':''}" data-a="hToggle" aria-label="${histMode==='cal'?'Ver lista':'Ver calendario'}">${histMode==='cal'?IC.list:IC.cal}</button>`:''}<button class="optbtn" data-a="settings">${IC.gear}<span>Opciones</span></button>`;
   const m=document.getElementById('main');
   if(view==='train')m.innerHTML=vTrain();
   else if(view==='exercises'){m.innerHTML=vExercises();renderExList();m.querySelectorAll('.chips .chip.on').forEach(c=>{const row=c.parentElement;row.scrollLeft=c.offsetLeft-row.clientWidth/2+c.offsetWidth/2})}
@@ -425,28 +430,33 @@ function histCard(h){return `<div class="card tap rt" data-a="hOpen" data-id="${
    <div class="stat"><span>⏱ <b>${fmtDur(h.end-h.start)}</b></span><span>Series <b>${h.exercises.reduce((a,e)=>a+e.sets.filter(x=>!x.warm).length,0)}</b></span><span>Volumen <b>${fmtW(volume(h))} kg</b></span></div>
    <div class="small" style="margin-top:6px">${h.exercises.map(e=>`${e.sets.length}× ${esc(e.name)}`).join(' · ')}</div></div>`}
 function vHistory(){
-  const seg=`<div class="seg"><button data-a="hMode" data-m="list" class="${histMode==='list'?'on':''}">☰ Lista</button><button data-a="hMode" data-m="cal" class="${histMode==='cal'?'on':''}">📅 Calendario</button></div>`;
+  const seg=''; // el cambio lista/calendario está en el botón del calendario de la cabecera
   if(histMode==='cal')return achCard()+seg+vCalendar();
   if(!db.history.length)return achCard()+seg+`<p class="empty">Aún no hay entrenamientos registrados.</p>`;
   return achCard()+seg+`<h2>Entrenos</h2>`+db.history.map(histCard).join('');
 }
 const dayKey=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
 function vCalendar(){
-  const now=new Date(),y=calYM.y,m=calYM.m,first=new Date(y,m,1),lead=(first.getDay()+6)%7,nd=new Date(y,m+1,0).getDate();
-  const byDay={};db.history.forEach(h=>{const k=dayKey(h.start);(byDay[k]=byDay[k]||[]).push(h)});
-  const isNow=y===now.getFullYear()&&m===now.getMonth(),future=new Date(y,m+1,1)>now;
-  let monthCount=0,cells='';
-  for(let i=0;i<lead;i++)cells+='<span></span>';
-  for(let d=1;d<=nd;d++){const k=y+'-'+(m+1)+'-'+d,list=byDay[k]||[],today=isNow&&d===now.getDate();if(list.length)monthCount++;
-    cells+=`<button class="cday${list.length?' on':''}${today?' today':''}${calSel===k?' sel':''}" data-a="calDay" data-k="${k}"${list.length?'':' disabled'} aria-label="${d}${list.length?', '+list.length+' entreno'+(list.length>1?'s':''):''}">${d}${list.length>1?`<i>${list.length}</i>`:''}</button>`}
-  const mn=first.toLocaleDateString('es-ES',{month:'long'}),mname=mn[0].toUpperCase()+mn.slice(1)+' '+y;
-  const sel=calSel&&byDay[calSel]?byDay[calSel]:null;
-  return `<div class="card cal">
-    <div class="calhead"><button class="iconbtn" data-a="calNav" data-d="-1" aria-label="Mes anterior">‹</button><b>${mname}</b><button class="iconbtn" data-a="calNav" data-d="1" aria-label="Mes siguiente"${future?' disabled':''}>›</button></div>
-    <div class="calgrid calwd">${['L','M','X','J','V','S','D'].map(x=>`<span>${x}</span>`).join('')}</div>
-    <div class="calgrid">${cells}</div>
-    <div class="calsum"><b>${monthCount}</b> día${monthCount===1?'':'s'} entrenado${monthCount===1?'':'s'} ${isNow?'este mes':'en '+first.toLocaleDateString('es-ES',{month:'long'})}${isNow?'':` · <button class="linkbtn" data-a="calToday">Ir a hoy</button>`}</div>
-  </div>`+(sel?`<h2>${new Date(sel[0].start).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})}</h2>`+sel.map(histCard).join(''):`<p class="mute small" style="text-align:center">Toca un día marcado para ver su entreno</p>`);
+  // meses en vertical: los pasados arriba y el actual abajo del todo; se recorre deslizando libremente
+  const now=new Date(),byDay={};db.history.forEach(h=>{const k=dayKey(h.start);(byDay[k]=byDay[k]||[]).push(h)});
+  const oldest=db.history.reduce((a,h)=>Math.min(a,h.start),now.getTime()),o=new Date(oldest);
+  let start=new Date(o.getFullYear(),o.getMonth(),1);const min6=new Date(now.getFullYear(),now.getMonth()-5,1);if(start>min6)start=min6;
+  let html=`<div class="calwd calsticky"><div class="calgrid">${['L','M','X','J','V','S','D'].map(x=>`<span>${x}</span>`).join('')}</div></div>`;
+  for(let d=new Date(start);d<=now;d=new Date(d.getFullYear(),d.getMonth()+1,1)){
+    const y=d.getFullYear(),m=d.getMonth(),lead=(d.getDay()+6)%7,nd=new Date(y,m+1,0).getDate(),isNow=y===now.getFullYear()&&m===now.getMonth();
+    let cnt=0,cells='';for(let i=0;i<lead;i++)cells+='<span></span>';
+    for(let dd=1;dd<=nd;dd++){const k=y+'-'+(m+1)+'-'+dd,list=byDay[k]||[],today=isNow&&dd===now.getDate(),fut=isNow&&dd>now.getDate();if(list.length)cnt++;
+      cells+=`<button class="cday${list.length?' on':''}${today?' today':''}${fut?' fut':''}" data-a="calDay" data-k="${k}"${list.length?'':' disabled'} aria-label="${dd}${list.length?', '+list.length+' entreno'+(list.length>1?'s':''):''}">${dd}${list.length>1?`<i>${list.length}</i>`:''}</button>`}
+    const mn=d.toLocaleDateString('es-ES',{month:'long'});
+    html+=`<div class="calmonth${isNow?' now':''}"><div class="calmt"><b>${mn[0].toUpperCase()+mn.slice(1)}${y!==now.getFullYear()?' '+y:''}</b><span>${cnt?`${cnt} día${cnt===1?'':'s'}`:''}</span></div><div class="calgrid">${cells}</div></div>`;
+  }
+  return html+`<p class="mute small" style="text-align:center;margin:6px 0 0">Toca un día marcado para ver su entreno</p>`;
+}
+function calToBottom(){requestAnimationFrame(()=>window.scrollTo(0,document.documentElement.scrollHeight))}
+function openCalDay(k){
+  const list=db.history.filter(h=>dayKey(h.start)===k);if(!list.length)return;
+  if(list.length===1){openHistory(list[0].id);return}
+  openSheet(()=>`<div class="shead"><button data-a="close">Cerrar</button><b>${new Date(list[0].start).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})}</b><button></button></div>`+list.map(histCard).join(''));
 }
 
 /* ---------- WORKOUT ---------- */
@@ -654,7 +664,7 @@ document.addEventListener('click',e=>{
   const el=e.target.closest('[data-a]');if(!el)return;
   const a=el.dataset.a,i=+el.dataset.i,j=+el.dataset.j,id=el.dataset.id;
   switch(a){
-    case 'nav':view=el.dataset.v;window.scrollTo(0,0);render();break;
+    case 'nav':view=el.dataset.v;window.scrollTo(0,0);render();if(view==='history'&&histMode==='cal')calToBottom();break;
     case 'settings':openSettings();break;
     case 'close':closeSheet();break;
     case 'resume':view='workout';window.scrollTo(0,0);render();break;
@@ -696,10 +706,8 @@ document.addEventListener('click',e=>{
     case 'pickNew':openExercise(null,nid=>pk.sel.add(nid));break;
     case 'pickDone':{if(!pk.sel.size){toast('Selecciona al menos uno');break}const ids=[...pk.sel],cb=pk.cb;closeSheet();cb&&cb(ids);break}
     case 'hOpen':openHistory(id);break;
-    case 'hMode':histMode=el.dataset.m;try{localStorage.setItem('gymlog.hmode',histMode)}catch(e){}render();break;
-    case 'calNav':{const d=new Date(calYM.y,calYM.m+(+el.dataset.d),1);calYM={y:d.getFullYear(),m:d.getMonth()};calSel=null;render();break}
-    case 'calToday':{const d=new Date();calYM={y:d.getFullYear(),m:d.getMonth()};calSel=null;render();break}
-    case 'calDay':calSel=calSel===el.dataset.k?null:el.dataset.k;render();break;
+    case 'hToggle':case 'hMode':histMode=a==='hToggle'?(histMode==='cal'?'list':'cal'):el.dataset.m;window.scrollTo(0,0);try{localStorage.setItem('gymlog.hmode',histMode)}catch(e){}render();if(histMode==='cal')calToBottom();break;
+    case 'calDay':openCalDay(el.dataset.k);break;
     case 'repeat':repeatWorkout(id);break;
     case 'hDel':ask('¿Eliminar este entrenamiento del historial?',{ok:'Eliminar',danger:true}).then(ok=>{if(ok){db.history=db.history.filter(h=>h.id!==id);save();closeSheet();render()}});break;
     case 'export':{const b=new Blob([JSON.stringify({...db,active:null},null,1)],{type:'application/json'}),u=URL.createObjectURL(b),l=document.createElement('a');l.href=u;l.download=`gymlog-${new Date().toISOString().slice(0,10)}.json`;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);db.lastBackup=Date.now();save();refreshSheet();toast('Copia descargada');break}
@@ -874,7 +882,7 @@ function tswEnd(){
   if(!tsw)return;const s=tsw;tsw=null;if(!s.on)return;const m=document.getElementById('main'),i=NAV.findIndex(n=>n[0]===view);
   const v=Math.abs(s.dx)/Math.max(1,Date.now()-s.t0),dir=s.dx<0?1:-1,j=i+dir;
   if((Math.abs(s.dx)>70||(Math.abs(s.dx)>35&&v>.45))&&j>=0&&j<NAV.length){
-    view=NAV[j][0];window.scrollTo(0,0);render();
+    view=NAV[j][0];window.scrollTo(0,0);render();if(view==='history'&&histMode==='cal')calToBottom();
     m.style.transition='none';m.style.transform=`translateX(${dir*48}px)`;m.style.opacity='.4';
     requestAnimationFrame(()=>requestAnimationFrame(()=>{m.style.transition='transform .22s ease,opacity .22s ease';m.style.transform='';m.style.opacity=''}));
   }else{m.style.transition='transform .2s ease,opacity .2s ease';m.style.transform='';m.style.opacity=''}
